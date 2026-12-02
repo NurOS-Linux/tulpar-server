@@ -69,4 +69,60 @@ class ApgValidatorTest {
         val result = validate(ApgTestFixtures.validV2Package())
         assertTrue(result.warnings.any { it.contains("libAPG") }, "warnings: ${result.warnings}")
     }
+
+    @Test
+    fun `package without checksum files passes as version 2`() {
+        val bytes = ApgTestFixtures.tarXz(
+            linkedMapOf(
+                "metadata.json" to """{"name":"x","version":"1","type":"binary","description":"d","maintainer":"m","homepage":"h"}""".toByteArray(),
+                "data/usr/bin/x" to "x".toByteArray(),
+            ),
+        )
+        val result = validate(bytes)
+        assertTrue(result.ok, "errors: ${result.errors}")
+        assertEquals(2, result.detectedVersion)
+    }
+
+    @Test
+    fun `package with only md5sums is detected as version 1`() {
+        val payload = "x".toByteArray()
+        val bytes = ApgTestFixtures.tarXz(
+            linkedMapOf(
+                "metadata.json" to """{"name":"x","version":"1","type":"binary","description":"d","maintainer":"m","homepage":"h"}""".toByteArray(),
+                "data/usr/bin/x" to payload,
+                "md5sums" to "usr/bin/x ${ChecksumAlgo.MD5.hex(payload)}\n".toByteArray(),
+            ),
+        )
+        val result = validate(bytes)
+        assertTrue(result.ok, "errors: ${result.errors}")
+        assertEquals(1, result.detectedVersion)
+    }
+
+    @Test
+    fun `missing type fails without checksum files`() {
+        val bytes = ApgTestFixtures.tarXz(
+            linkedMapOf(
+                "metadata.json" to """{"name":"x","version":"1","description":"d","maintainer":"m","homepage":"h"}""".toByteArray(),
+                "data/usr/bin/x" to "x".toByteArray(),
+            ),
+        )
+        val result = validate(bytes)
+        assertFalse(result.ok)
+        assertTrue(result.errors.any { it.contains("type") }, "errors: ${result.errors}")
+    }
+
+    @Test
+    fun `missing type fails for md5sums-only package`() {
+        val payload = "x".toByteArray()
+        val bytes = ApgTestFixtures.tarXz(
+            linkedMapOf(
+                "metadata.json" to """{"name":"x","version":"1","description":"d","maintainer":"m","homepage":"h"}""".toByteArray(),
+                "data/usr/bin/x" to payload,
+                "md5sums" to "usr/bin/x ${ChecksumAlgo.MD5.hex(payload)}\n".toByteArray(),
+            ),
+        )
+        val result = validate(bytes)
+        assertFalse(result.ok)
+        assertTrue(result.errors.any { it.contains("type") }, "errors: ${result.errors}")
+    }
 }

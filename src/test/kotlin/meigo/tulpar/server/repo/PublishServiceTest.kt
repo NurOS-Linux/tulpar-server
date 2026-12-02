@@ -50,6 +50,19 @@ class PublishServiceTest {
     }
 
     @Test
+    fun `publishes a package without checksum files`() {
+        val svc = service()
+        val bytes = ApgTestFixtures.tarXz(
+            linkedMapOf(
+                "metadata.json" to """{"name":"curl","version":"7.85.0","type":"binary","architecture":"x86_64","description":"d","maintainer":"m","homepage":"h"}""".toByteArray(),
+                "data/usr/bin/curl" to "x".toByteArray(),
+            ),
+        )
+        val success = assertIs<PublishResult.Success>(svc.publish(bytes, null))
+        assertTrue(File(root, success.coordinates.relativePath).isFile)
+    }
+
+    @Test
     fun `stores signature alongside package`() {
         val svc = service()
         val bytes = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
