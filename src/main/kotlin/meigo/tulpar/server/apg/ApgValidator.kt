@@ -5,7 +5,7 @@ import java.io.File
 /** Outcome of validating an `.apg`: structural errors fail it; warnings don't. */
 data class ApgValidationResult(
     val valid: Boolean,
-    val detectedVersion: Int,          // 1 or 2 (0 if undetermined)
+    val detectedVersion: Int,
     val metadata: ApgMetadata?,
     val errors: List<String>,
     val warnings: List<String>,
@@ -19,11 +19,8 @@ data class ApgValidationResult(
  * inconsistencies and with an explicit libAPG-compatibility check.
  *
  * Rules (from apgcheck README + apg-docs/apgv2.md):
- *   v1 requires: data/, md5sums, metadata.json
- *   v2 additionally: crc32sums
  *   v1 metadata requires: name, version, description, maintainer, homepage,
  *                         dependencies, conflicts, provides, replaces
- *   v2 additionally requires: type, tags, conf
  *
  * Tolerances we add on top:
  *   - accept `meta.json` as a metadata source (libAPG's internal name), but warn,
@@ -71,18 +68,13 @@ class ApgValidator(private val verifyChecksums: Boolean = true) {
         val hasCrc32 = archive.has(ChecksumAlgo.CRC32.fileName)
         val hasSha256 = archive.has(ChecksumAlgo.SHA256.fileName)
 
-        // Detect version: crc32sums present → v2, else v1. (sha256sums alone is a
-        // libAPG/apgbuild extension; treat as v2-class but warn it's non-canonical.)
         val version = when {
             hasCrc32 -> 2
             hasMd5 -> 1
-            hasSha256 -> 2
-            else -> 0
+            else -> 2
         }
 
-        if (!hasMd5 && !hasCrc32 && !hasSha256) {
-            errors.add("no checksum file found (expected one of: sha256sums, crc32sums, md5sums)")
-        } else if (!hasMd5 && (hasCrc32 || hasSha256)) {
+        if (!hasMd5 && (hasCrc32 || hasSha256)) {
             warnings.add("'md5sums' absent; spec lists md5sums as the v1/v2 baseline checksum file")
         }
 
@@ -127,11 +119,8 @@ class ApgValidator(private val verifyChecksums: Boolean = true) {
             if (metadata.homepage.isNullOrBlank()) missing.add("homepage")
             // dependencies/conflicts/provides/replaces are required *keys* (may be empty)
             // — our model defaults them to []; missing keys aren't distinguishable here,
-            // so we don't fail on them. We do enforce the v2 presence of `type` when v2.
-            if (version >= 2) {
-                if (metadata.type.isNullOrBlank()) missing.add("type")
-                // tags/conf may legitimately be empty arrays; only flag type.
-            }
+            // so we don't fail on them.
+            if (metadata.type.isNullOrBlank()) missing.add("type")
             if (missing.isNotEmpty()) {
                 errors.add("metadata missing or empty required fields: $missing")
             }
