@@ -69,6 +69,7 @@ data class PublishConfig(
     val validate: Boolean = true,
     /** Require a detached .sig alongside uploaded packages. */
     val requireSignature: Boolean = false,
+    val keysDir: String? = null,
     /** Allow overwriting an existing package build. */
     val allowOverwrite: Boolean = false,
 )

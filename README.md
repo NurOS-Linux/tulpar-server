@@ -168,6 +168,7 @@ publish {
     tokens = []            # Bearer tokens for publish/delete
     validate = true
     requireSignature = false
+    keysDir = "keys"       # public keys (files ending in "key", 32 raw bytes) for Ed25519ph verification
     allowOverwrite = false
 }
 

@@ -3,6 +3,7 @@ package meigo.tulpar.server.repo
 import meigo.tulpar.server.apg.ApgArchive
 import meigo.tulpar.server.apg.ApgValidationResult
 import meigo.tulpar.server.apg.ApgValidator
+import meigo.tulpar.server.apg.SignatureVerifier
 import meigo.tulpar.server.config.PublishConfig
 import meigo.tulpar.server.security.PathSafety
 import org.slf4j.LoggerFactory
@@ -72,6 +73,13 @@ class PublishService(
         }
         if (config.requireSignature && sigBytes == null) {
             return PublishResult.Rejected("a detached signature (.sig) is required by server policy")
+        }
+        if (config.requireSignature && sigBytes != null) {
+            val keysDir = config.keysDir
+                ?: return PublishResult.Rejected("signature verification is required but publish.keysDir is not set")
+            if (!SignatureVerifier(File(keysDir)).verify(apgBytes, sigBytes)) {
+                return PublishResult.Rejected("signature verification failed")
+            }
         }
 
         val coords = PackageCoordinates.of(meta, ch)
