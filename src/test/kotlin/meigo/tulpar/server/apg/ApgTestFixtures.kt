@@ -3,7 +3,11 @@ package meigo.tulpar.server.apg
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorOutputStream
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519phSigner
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.security.SecureRandom
 
 /** Builds real `.apg` (tar.xz) byte payloads for tests. */
 object ApgTestFixtures {
@@ -65,5 +69,18 @@ object ApgTestFixtures {
                 ChecksumAlgo.CRC32.fileName to "$rel $crc\n".toByteArray(),
             ),
         )
+    }
+
+    fun newSigningKey(): Ed25519PrivateKeyParameters = Ed25519PrivateKeyParameters(SecureRandom())
+
+    fun writePublicKey(dir: File, name: String, key: Ed25519PrivateKeyParameters) {
+        File(dir, name).writeBytes(key.generatePublicKey().encoded)
+    }
+
+    fun sign(key: Ed25519PrivateKeyParameters, data: ByteArray): ByteArray {
+        val signer = Ed25519phSigner(ByteArray(0))
+        signer.init(true, key)
+        signer.update(data, 0, data.size)
+        return signer.generateSignature()
     }
 }

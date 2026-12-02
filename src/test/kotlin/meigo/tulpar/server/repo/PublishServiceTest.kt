@@ -22,11 +22,12 @@ class PublishServiceTest {
         validate: Boolean = true,
         requireSignature: Boolean = false,
         allowOverwrite: Boolean = false,
+        keysDir: File? = null,
     ): PublishService {
         val repo = Repository(root).apply { reindex() }
         return PublishService(
             repo,
-            PublishConfig(enabled = true, tokens = listOf("t"), validate = validate, requireSignature = requireSignature, allowOverwrite = allowOverwrite),
+            PublishConfig(enabled = true, tokens = listOf("t"), validate = validate, requireSignature = requireSignature, keysDir = keysDir?.path, allowOverwrite = allowOverwrite),
             defaultChannel = "main",
         )
     }
@@ -86,6 +87,36 @@ class PublishServiceTest {
         val result = svc.publish(bytes, null)
         val rejected = assertIs<PublishResult.Rejected>(result)
         assertTrue(rejected.reason.contains("signature"))
+    }
+
+    @Test
+    fun `requireSignature accepts a valid signature`() {
+        val keysDir = File(root, "keys").apply { mkdirs() }
+        val key = ApgTestFixtures.newSigningKey()
+        ApgTestFixtures.writePublicKey(keysDir, "pkg.apg.pub.key", key)
+        val svc = service(requireSignature = true, keysDir = keysDir)
+        val bytes = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
+        val success = assertIs<PublishResult.Success>(svc.publish(bytes, ApgTestFixtures.sign(key, bytes)))
+        assertTrue(success.signed)
+    }
+
+    @Test
+    fun `requireSignature rejects an invalid signature`() {
+        val keysDir = File(root, "keys").apply { mkdirs() }
+        ApgTestFixtures.writePublicKey(keysDir, "pkg.apg.pub.key", ApgTestFixtures.newSigningKey())
+        val svc = service(requireSignature = true, keysDir = keysDir)
+        val bytes = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
+        val rejected = assertIs<PublishResult.Rejected>(svc.publish(bytes, ApgTestFixtures.sign(ApgTestFixtures.newSigningKey(), bytes)))
+        assertTrue(rejected.reason.contains("signature"))
+        assertFalse(File(root, "pool").walkTopDown().any { it.name.endsWith(".apg") })
+    }
+
+    @Test
+    fun `requireSignature rejects when keysDir is not configured`() {
+        val svc = service(requireSignature = true)
+        val bytes = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
+        val rejected = assertIs<PublishResult.Rejected>(svc.publish(bytes, ByteArray(64)))
+        assertTrue(rejected.reason.contains("keysDir"))
     }
 
     @Test

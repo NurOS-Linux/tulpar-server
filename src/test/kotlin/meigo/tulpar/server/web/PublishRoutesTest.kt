@@ -24,8 +24,16 @@ class PublishRoutesTest {
     @AfterTest
     fun cleanup() = root.deleteRecursively().let {}
 
-    private fun ctx(enabled: Boolean = true, tokens: List<String> = listOf(token)): ServerContext {
-        val publish = PublishConfig(enabled = enabled, tokens = tokens, validate = true, allowOverwrite = true)
+    private fun ctx(
+        enabled: Boolean = true,
+        tokens: List<String> = listOf(token),
+        requireSignature: Boolean = false,
+        keysDir: File? = null,
+    ): ServerContext {
+        val publish = PublishConfig(
+            enabled = enabled, tokens = tokens, validate = true, requireSignature = requireSignature,
+            keysDir = keysDir?.path, allowOverwrite = true,
+        )
         val config = TulparConfig(publish = publish).copy(repo = TulparConfig().repo.copy(root = root.path))
         val repo = Repository(root).apply { reindex() }
         return ServerContext(config, repo)
@@ -82,6 +90,33 @@ class PublishRoutesTest {
             HttpStatusCode.OK,
             client.get("/api/v2/download/main/curl/7.85.0/x86_64").status,
         )
+    }
+
+    @Test
+    fun `signed upload with a valid signature returns 201`() = testApplication {
+        val keysDir = File(root, "keys").apply { mkdirs() }
+        val key = ApgTestFixtures.newSigningKey()
+        ApgTestFixtures.writePublicKey(keysDir, "pkg.apg.pub.key", key)
+        application { tulparModule(ctx(requireSignature = true, keysDir = keysDir)) }
+        val pkg = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
+        val resp = client.submitFormWithBinaryData(
+            "/api/v2/packages",
+            uploadForm(pkg, sig = ApgTestFixtures.sign(key, pkg)),
+        ) { header(HttpHeaders.Authorization, "Bearer $token") }
+        assertEquals(HttpStatusCode.Created, resp.status)
+    }
+
+    @Test
+    fun `signed upload with an invalid signature returns 422`() = testApplication {
+        val keysDir = File(root, "keys").apply { mkdirs() }
+        ApgTestFixtures.writePublicKey(keysDir, "pkg.apg.pub.key", ApgTestFixtures.newSigningKey())
+        application { tulparModule(ctx(requireSignature = true, keysDir = keysDir)) }
+        val pkg = ApgTestFixtures.validV2Package("curl", "7.85.0", "x86_64")
+        val resp = client.submitFormWithBinaryData(
+            "/api/v2/packages",
+            uploadForm(pkg, sig = ApgTestFixtures.sign(ApgTestFixtures.newSigningKey(), pkg)),
+        ) { header(HttpHeaders.Authorization, "Bearer $token") }
+        assertEquals(HttpStatusCode.UnprocessableEntity, resp.status)
     }
 
     @Test

@@ -18,6 +18,7 @@ val logbackVersion = "1.5.23"
 val serializationVersion = "1.7.3"
 val commonsCompressVersion = "1.27.1"
 val xzVersion = "1.10"
+val bouncyCastleVersion = "1.80"
 
 repositories {
     mavenCentral()
@@ -53,6 +54,7 @@ dependencies {
     // Archive: read .apg (tar.xz) natively — replaces the old Jython apgunpacker
     implementation("org.apache.commons:commons-compress:$commonsCompressVersion")
     implementation("org.tukaani:xz:$xzVersion")
+    implementation("org.bouncycastle:bcprov-jdk18on:$bouncyCastleVersion")
 
     // Logging
     implementation("ch.qos.logback:logback-classic:$logbackVersion")
